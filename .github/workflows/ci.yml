@@ -26,8 +26,9 @@ defaults:
 env:
   PYTHON_DEFAULT_VERSION: '3.13'
   GO_DEFAULT_VERSION: '1.26.11'
-  # The backblaze-labs/b2-simulator commit used by the acceptance tests. State it only here.
-  SIMULATOR_REVISION: '4052c6f8f45350486460d19bc796866cbdcdd3bc'
+  # The backblaze-labs/b2-simulator commit used by the acceptance tests, the Python bindings tests and
+  # the retention round-trip helper. State it only here.
+  SIMULATOR_REVISION: '4052c6f8f45350486460d19bc796866cbdcdd3bc'  # v0.6.0
 
 jobs:
   # Fork pull requests cannot read SIMULATOR_DEPLOY_KEY, so the acceptance tests cannot run for them.
@@ -110,7 +111,21 @@ jobs:
         env:
           B2_REQUIRE_PACKAGED_BINDINGS: "1"
         run: make test
+      - name: Check out the pinned B2 Simulator
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: backblaze-labs/b2-simulator
+          ref: ${{ env.SIMULATOR_REVISION }}
+          ssh-key: ${{ secrets.SIMULATOR_DEPLOY_KEY }}
+          persist-credentials: false
+          path: .b2-simulator
+      - name: Set up Node.js 22 for the B2 Simulator
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
       - name: Run Python bindings tests
+        env:
+          B2_SIMULATOR_DIR: ${{ github.workspace }}/.b2-simulator
         run: |
           python -m pip install -r python-bindings/requirements.txt pytest
           python -m pytest python-bindings/tests
@@ -188,6 +203,8 @@ jobs:
       HAS_SIMULATOR_DEPLOY_KEY: ${{ secrets.SIMULATOR_DEPLOY_KEY != '' }}
       B2_TEST_APPLICATION_KEY: sim-test-secret
       B2_TEST_APPLICATION_KEY_ID: sim-test-id
+      # TestAccResourceB2BucketDefaultRetentionNoneRoundTrip starts its own simulator for its helper.
+      B2_SIMULATOR_DIR: ${{ github.workspace }}/simulator
       NOPYBINDINGS: 1  # do not build python buildings
     runs-on: ${{ matrix.conf.runner }}
     timeout-minutes: 120
