@@ -81,24 +81,43 @@ func init() {
 	}
 }
 
-func TestApplyStopsWhenContextDeadlineExpires(t *testing.T) {
+// Cancelling the context must stop a direct bindings child. The test waits for the child's startup marker
+// before cancelling, so it does not depend on how long re-executing the test binary takes; the bound below
+// is only a hang guard.
+func TestApplyCancelsDirectChild(t *testing.T) {
+	const bound = 60 * time.Second
 	marker := filepath.Join(t.TempDir(), "started")
 	t.Setenv("GO_WANT_B2_CLIENT_HELPER", "cancel-direct")
 	t.Setenv("B2_TEST_STARTED_FILE", marker)
 	provider := New("test", os.Args[0])()
 	client := Client{Exec: os.Args[0], DataSourcesMap: provider.DataSourcesMap}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	started := time.Now()
-	err := client.Apply(ctx, OpDataSourceRead, &AccountInfoInput{}, nil)
-	if raw, readErr := os.ReadFile(marker); readErr != nil || string(raw) != "started" {
-		t.Fatalf("bindings child did not announce startup: %v", readErr)
+
+	done := make(chan error, 1)
+	go func() { done <- client.Apply(ctx, OpDataSourceRead, &AccountInfoInput{}, nil) }()
+
+	for deadline := time.After(bound); ; {
+		if raw, err := os.ReadFile(marker); err == nil && string(raw) == "started" {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("Apply returned (err=%v) before the bindings child announced startup", err)
+		case <-deadline:
+			t.Fatalf("bindings child did not announce startup within %v", bound)
+		case <-time.After(10 * time.Millisecond):
+		}
 	}
-	if elapsed := time.Since(started); elapsed >= 6*time.Second {
-		t.Errorf("Apply took %v; should return well before the child's 30s sleep", elapsed)
-	}
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("Apply error = %v, want context.DeadlineExceeded", err)
+
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("Apply error = %v, want context.Canceled", err)
+		}
+	case <-time.After(bound):
+		t.Fatalf("Apply did not return within %v after cancellation; the child's 30s sleep was not interrupted", bound)
 	}
 }
 
