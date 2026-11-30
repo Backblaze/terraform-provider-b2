@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Require a successful real-B2 acceptance run on the tagged commit before publishing a release.
 * Run acceptance tests per platform, fail CI when any acceptance job is skipped, and move the macOS jobs from the retired macOS 14 runners to `macos-15` and `macos-15-intel`.
 * Make the examples self-contained and add an offline validation target.
+* Verify the Simulator checkout in the `test` job against `SIMULATOR_REVISION` and fail early when the Simulator deploy key is missing, restoring the CI policy tests.
 * Run the Python bindings tests and the default-retention round-trip acceptance test against a local b2-simulator (backblaze-labs/b2-simulator, `B2_SIMULATOR_DIR`) instead of b2sdk's in-process `RawSimulator`; the retention test's cleanup advances the simulator's virtual clock instead of editing stored retention.
 * Strengthen data-source acceptance test assertions to compare collection counts and concrete values (bucket IDs, capabilities, options, file-version collections) instead of absent root keys.
 * Allow offline CI runs without a packaged bindings fixture while requiring it in the provider CI.
