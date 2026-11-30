@@ -1,0 +1,3 @@
+kind: Infrastructure
+body: Verify the Simulator checkout in the `test` job against `SIMULATOR_REVISION` and fail early when the Simulator deploy key is missing, restoring the CI policy tests.
+time: 2026-11-30T11:06:24.671257-05:00
