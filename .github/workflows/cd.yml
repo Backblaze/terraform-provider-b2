@@ -189,7 +189,7 @@ jobs:
           notes="$RUNNER_TEMP/release-notes.md"
           awk -v version="$VERSION" '
             FNR == NR {
-              if ($0 ~ /^\[[^]]+\]:[ ]?(https?:\/\/)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+[^ \t]+$/) links[tolower(substr($0, 2, index($0, "]:") - 2))] = $0
+              if ($0 ~ /^\[[^]]+\]:[ ]?(https?:\/\/)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+[^ \t]+$/ && $0 ~ /^\[[^]]+\]:[ \t]*http/) links[tolower(substr($0, 2, index($0, "]:") - 2))] = $0
               next
             }
             /^## / && !done {
@@ -231,13 +231,19 @@ jobs:
             exit 1
           fi
           printf '%s\n' "$key" | gpg --batch --yes --import
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
           if [ -n "$PASSPHRASE" ]; then
             gpg_home="${GNUPGHOME:-$HOME/.gnupg}"
             mkdir -p "$gpg_home"
             printf 'default-cache-ttl 21600\nmax-cache-ttl 31536000\nallow-preset-passphrase' > "$gpg_home/gpg-agent.conf"
             gpg-connect-agent RELOADAGENT /bye >/dev/null
             hex="$(printf '%s' "$PASSPHRASE" | od -An -v -tx1 | tr -d ' \n' | tr 'a-f' 'A-F')"
-            for keygrip in $(gpg --batch --with-colons --with-keygrip --list-secret-keys "$fingerprint" | awk -F: '$1 == "grp" { print $10 }'); do
+            keygrips="$(gpg --batch --with-colons --with-keygrip --list-secret-keys "$fingerprint" | awk -F: '$1 == "grp" { print $10 }')"
+            if [ -z "$keygrips" ]; then
+              echo "::error::No keygrips found for $fingerprint."
+              exit 1
+            fi
+            for keygrip in $keygrips; do
               # Sent on stdin so the passphrase is never in a process argument list.
               reply="$(printf 'PRESET_PASSPHRASE %s -1 %s\n' "$keygrip" "$hex" | gpg-connect-agent)"
               if grep -q '^ERR' <<<"$reply"; then
@@ -246,7 +252,6 @@ jobs:
               fi
             done
           fi
-          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
       - name: Create GitHub release
         uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
         with:
