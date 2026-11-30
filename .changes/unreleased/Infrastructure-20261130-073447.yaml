@@ -1,0 +1,3 @@
+kind: Infrastructure
+body: Run acceptance tests against the pinned B2 Simulator in pull-request and release CI, and run real-B2 acceptance tests weekly or on manual dispatch; the live run fails when its credentials are missing, and a failed scheduled run opens or updates an issue.
+time: 2026-11-30T07:34:47.674293-05:00

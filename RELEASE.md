@@ -86,6 +86,12 @@ delete the tag.
    git push origin vX.Y.Z
    ```
 
+   CD refuses to publish unless `live-b2.yml` (real B2 acceptance tests) succeeded on the tagged commit. If
+   `master` still points at the merge commit, run `gh workflow run live-b2.yml --ref master` before tagging
+   and wait for it to pass. Otherwise push the tag first, run `gh workflow run live-b2.yml --ref vX.Y.Z`,
+   then re-run the failed CD jobs. Live runs share one B2 account and queue one at a time; GitHub keeps only
+   the newest waiting run, so do not dispatch another while the release run is waiting.
+
 8. Wait for the CD workflow to finish, then check:
    - the [GitHub release](https://github.com/Backblaze/terraform-provider-b2/releases) exists with the
      binaries for every platform, the checksums and their signature;

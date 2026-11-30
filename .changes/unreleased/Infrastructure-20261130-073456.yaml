@@ -1,0 +1,3 @@
+kind: Infrastructure
+body: Run acceptance tests per platform, fail CI when any acceptance job is skipped, and move the macOS jobs from the retired macOS 14 runners to `macos-15` and `macos-15-intel`.
+time: 2026-11-30T07:34:56.029071-05:00
