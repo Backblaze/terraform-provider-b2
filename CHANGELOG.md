@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Allow offline CI runs without a packaged bindings fixture while requiring it in the provider CI.
 * Pin Python build dependencies, run Python bindings tests in CI, and validate SDK harness rows without relying on their order or count.
 * Gate tagged releases on CI, restrict workflow token permissions, and pin actions to commits.
+* Replace the community changelog, GPG import and release actions in the CI and release workflows with shell steps, `gh` and `actions/github-script`.
 * Add regression tests for known defects. Tests for defects that are still present are excluded from `make test` and run with `make test-known-defects` (Go, build tag `knowndefect`) or `python -m pytest python-bindings/tests -m known_defect --runxfail` (Python)
 * Add `Security` (govulncheck via `make vulncheck`) and `CodeQL` (Go) GitHub Actions workflows for static security analysis
 * Upgrade golang.org/x/net to v0.62.0 (GO-2026-6860, GO-2026-6866)
