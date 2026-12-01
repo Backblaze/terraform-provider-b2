@@ -56,9 +56,19 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Set up Python ${{ env.PYTHON_DEFAULT_VERSION }}
-        uses: deadsnakes/action@e640ac8743173a67cca4d7d77cd837e514bf98e8  # v3.2.0; staticx doesn't work with python installed by setup-python action
-        with:
-          python-version: ${{ env.PYTHON_DEFAULT_VERSION }}
+        # deadsnakes PPA: staticx doesn't work with python installed by setup-python action
+        env:
+          PYTHON_VERSION: ${{ env.PYTHON_DEFAULT_VERSION }}
+        run: |
+          py="python${PYTHON_VERSION}"
+          venv="$HOME/venv-${PYTHON_VERSION}"
+          sudo add-apt-repository --yes ppa:deadsnakes/ppa
+          sudo apt-get install -y --no-install-recommends "${py}-dev" "${py}-venv"
+          apt-cache policy "$py" | awk '/^ *\*\*\* /{getline; print; exit}' | grep -q '/deadsnakes/' \
+            || { echo "::error::${py} is not from deadsnakes"; exit 1; }
+          "$py" -m venv "$venv"
+          "$venv/bin/pip" install --upgrade pip setuptools wheel
+          echo "$venv/bin" >> "$GITHUB_PATH"
       - name: Set up Go ${{ env.GO_DEFAULT_VERSION }}
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
@@ -155,9 +165,19 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Set up Python ${{ env.PYTHON_DEFAULT_VERSION }} (ubuntu-latest)
         if: matrix.conf.os == 'linux'
-        uses: deadsnakes/action@e640ac8743173a67cca4d7d77cd837e514bf98e8  # v3.2.0; staticx doesn't work with python installed by setup-python action
-        with:
-          python-version: ${{ env.PYTHON_DEFAULT_VERSION }}
+        # deadsnakes PPA: staticx doesn't work with python installed by setup-python action
+        env:
+          PYTHON_VERSION: ${{ env.PYTHON_DEFAULT_VERSION }}
+        run: |
+          py="python${PYTHON_VERSION}"
+          venv="$HOME/venv-${PYTHON_VERSION}"
+          sudo add-apt-repository --yes ppa:deadsnakes/ppa
+          sudo apt-get install -y --no-install-recommends "${py}-dev" "${py}-venv"
+          apt-cache policy "$py" | awk '/^ *\*\*\* /{getline; print; exit}' | grep -q '/deadsnakes/' \
+            || { echo "::error::${py} is not from deadsnakes"; exit 1; }
+          "$py" -m venv "$venv"
+          "$venv/bin/pip" install --upgrade pip setuptools wheel
+          echo "$venv/bin" >> "$GITHUB_PATH"
       - name: Set up Python ${{ env.PYTHON_DEFAULT_VERSION }}
         if: matrix.conf.os != 'linux'
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
