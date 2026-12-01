@@ -182,35 +182,12 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Read the Changelog
         id: read-changelog
-        # Same entry text as mindsers/changelog-reader-action v2.4.0 for this version.
+        # Same entry text as mindsers/changelog-reader-action v2.4.0; fails on a missing or empty entry.
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           notes="$RUNNER_TEMP/release-notes.md"
-          awk -v version="$VERSION" '
-            FNR == NR {
-              if ($0 ~ /^\[[^]]+\]:[ ]?(https?:\/\/)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+[^ \t]+$/ && $0 ~ /^\[[^]]+\]:[ \t]*http/) links[tolower(substr($0, 2, index($0, "]:") - 2))] = $0
-              next
-            }
-            /^## / && !done {
-              if (found) { done = 1; next }
-              split(substr($0, 4), parts, " - ")
-              if (match(parts[1], /[A-Za-z0-9.+-]+/) && substr(parts[1], RSTART, RLENGTH) == version) { found = 1; next }
-            }
-            found && !done { raw = raw (n++ ? "\n" : "") $0 }
-            END {
-              if (!found) { print "No log entry found for version " version > "/dev/stderr"; exit 1 }
-              sub(/[ \t\r\n]+$/, "", raw)
-              count = split(raw, lines, "\n"); body = ""; m = 0
-              for (i = 1; i <= count; i++) if (lines[i] !~ /^\[.*\]:[ \t]*http/) body = body (m++ ? "\n" : "") lines[i]
-              rest = body; refs = ""
-              while (match(rest, /\[[^]]+\]\[\]/)) {
-                k = tolower(substr(rest, RSTART + 1, RLENGTH - 4)); rest = substr(rest, RSTART + RLENGTH)
-                if (!(k in seen)) { seen[k] = 1; if (k in links) refs = refs "\n" links[k] }
-              }
-              printf "%s%s", body, refs
-            }
-          ' CHANGELOG.md CHANGELOG.md > "$notes"
+          awk -v version="$VERSION" -f scripts/release-notes.awk CHANGELOG.md CHANGELOG.md > "$notes"
           echo "changes_file=$notes" >> "$GITHUB_OUTPUT"
       - name: Import GPG key
         id: import_gpg
@@ -270,10 +247,7 @@ jobs:
           NAME: v${{ steps.version.outputs.version }}
           NOTES_FILE: ${{ steps.read-changelog.outputs.changes_file }}
         run: |
-          args=(--title "$NAME" --draft=false --prerelease=false)
-          # An empty entry keeps the body goreleaser wrote, as the action did.
-          if [ -s "$NOTES_FILE" ]; then args+=(--notes-file "$NOTES_FILE"); fi
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" "${args[@]}"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$NAME" --draft=false --prerelease=false --notes-file "$NOTES_FILE"
       - name: Remove GPG key
         if: always() && steps.import_gpg.outputs.fingerprint != ''
         env:
