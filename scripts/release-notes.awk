@@ -4,10 +4,16 @@
 # entry and the definitions of its `[name][]` references are appended. Fails on a missing or empty entry.
 # Tested by b2/release_notes_test.go.
 
+function add_link(line) {
+  if (line ~ /^\[[^]]+\]:[[:space:]]?(https?:\/\/)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+[^ \t]+$/ && line ~ /^\[[^]]+\]:[ \t]*http/) links[tolower(substr(line, 2, index(line, "]:") - 2))] = line
+}
 FNR == NR {
-  if ($0 ~ /^\[[^]]+\]:[[:space:]]?(https?:\/\/)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+[^ \t]+$/ && $0 ~ /^\[[^]]+\]:[ \t]*http/) links[tolower(substr($0, 2, index($0, "]:") - 2))] = $0
+  add_link($0)
+  if ($0 ~ /[^[:space:]]/) last = $0
   next
 }
+# The action trims the whole file before reading definitions, so the last non-blank line may end in spaces.
+!trimmed { trimmed = 1; sub(/[[:space:]]+$/, "", last); add_link(last) }
 /^## / && !done {
   if (found) { done = 1; next }
   split(substr($0, 4), parts, " - ")

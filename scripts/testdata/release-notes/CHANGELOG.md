@@ -13,6 +13,7 @@
 * See the [Guide][] and the [guide][] again.
 * A [missing][] reference has no definition.
 * An [inline](https://example.com/inline) link is kept.
+* The [notes][] definition is the last line of the file.
 
 [local]: https://example.com/local
 

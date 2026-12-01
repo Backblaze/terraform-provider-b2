@@ -110,6 +110,10 @@ func TestReleaseNotesFixture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if dst == "CHANGELOG.md" {
+			// A final definition that ends in spaces, kept out of the fixture file because editors strip them.
+			raw = append(raw, "[notes]: https://example.com/notes  \n"...)
+		}
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, dst)), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -123,9 +127,11 @@ func TestReleaseNotesFixture(t *testing.T) {
 	}{
 		{
 			version: "1.2.0",
-			// The entry's own definition line is dropped; the tab-separated [guide] definition is appended once.
+			// The entry's own definition line is dropped; the tab-separated [guide] definition is appended once,
+			// and the final [notes] definition without its trailing spaces.
 			want: "\n### Added\n\n* See the [Guide][] and the [guide][] again.\n* A [missing][] reference has no definition.\n" +
-				"* An [inline](https://example.com/inline) link is kept.\n\n[guide]:\thttps://example.com/guide",
+				"* An [inline](https://example.com/inline) link is kept.\n* The [notes][] definition is the last line of the file.\n" +
+				"\n[guide]:\thttps://example.com/guide\n[notes]: https://example.com/notes",
 		},
 		{version: "1.0.0", want: "\n### Fixed\n\n* First release.\n"},
 		{version: "1.1.0", wantErr: "Log entry for version 1.1.0 is empty"},
