@@ -222,23 +222,27 @@ jobs:
           key="$GPG_PRIVATE_KEY"
           trimmed="${key#"${key%%[![:space:]]*}"}"
           if [[ "$trimmed" != ---* ]]; then
-            key="$(printf '%s' "$GPG_PRIVATE_KEY" | base64 --decode --ignore-garbage)"
+            key="$(printf '%s' "$GPG_PRIVATE_KEY" | base64 --decode --ignore-garbage)" \
+              || { echo "::error::GPG_PRIVATE_KEY is neither an armored key nor valid base64."; exit 1; }
           fi
-          fingerprint="$(printf '%s\n' "$key" | gpg --batch --with-colons --import-options show-only --import 2>/dev/null \
-            | awk -F: '$1 == "sec" { s = 1 } s && !f && $1 == "fpr" { print $10; f = 1 }')"
+          listing="$(printf '%s\n' "$key" | gpg --batch --with-colons --import-options show-only --import 2>/dev/null)" \
+            || { echo "::error::gpg could not read GPG_PRIVATE_KEY."; exit 1; }
+          fingerprint="$(awk -F: '$1 == "sec" { s = 1 } s && !f && $1 == "fpr" { print $10; f = 1 }' <<<"$listing")"
           if [ -z "$fingerprint" ]; then
             echo "::error::GPG_PRIVATE_KEY does not hold a secret key."
             exit 1
           fi
-          printf '%s\n' "$key" | gpg --batch --yes --import
+          # Written before the import so the cleanup step also runs after a partial import.
           echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$key" | gpg --batch --yes --import
           if [ -n "$PASSPHRASE" ]; then
             gpg_home="${GNUPGHOME:-$HOME/.gnupg}"
             mkdir -p "$gpg_home"
             printf 'default-cache-ttl 21600\nmax-cache-ttl 31536000\nallow-preset-passphrase' > "$gpg_home/gpg-agent.conf"
             gpg-connect-agent RELOADAGENT /bye >/dev/null
             hex="$(printf '%s' "$PASSPHRASE" | od -An -v -tx1 | tr -d ' \n' | tr 'a-f' 'A-F')"
-            keygrips="$(gpg --batch --with-colons --with-keygrip --list-secret-keys "$fingerprint" | awk -F: '$1 == "grp" { print $10 }')"
+            keygrips="$(gpg --batch --with-colons --with-keygrip --list-secret-keys "$fingerprint" | awk -F: '$1 == "grp" { print $10 }')" \
+              || { echo "::error::Could not list the secret keys for $fingerprint."; exit 1; }
             if [ -z "$keygrips" ]; then
               echo "::error::No keygrips found for $fingerprint."
               exit 1
