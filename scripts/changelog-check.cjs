@@ -1,12 +1,35 @@
-// Pull-request changelog check, run by actions/github-script in .github/workflows/ci.yml.
-// Port of zattoo/changelog 2.0.0 (0525217) with the inputs ci.yml used: no `sources` or `exclude`,
-// release branches `release`, skip label `-changelog`. The modified-file list is paginated.
+// Pull-request changelog check, run by actions/github-script in .github/workflows/ci.yml and tested by
+// b2/changelog_check_test.go.
+// Port of zattoo/changelog 2.0.0 (0525217, src/index.js and src/validate.js) with the inputs ci.yml used: no
+// `sources` or `exclude`, skip label `-changelog`. Changes from upstream: the modified-file list is paginated,
+// and the release-branch rules are dropped (they need a package.json, which this repository does not have).
+//
+// MIT License
+//
+// Copyright (c) 2020 Zattoo
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
 'use strict';
 
 const fs = require('node:fs');
 
 const SKIP_LABEL = '-changelog';
-const RELEASE_BRANCHES = ['release'];
 const CHANGE_TYPES = ['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security', 'Infrastructure', 'Updated'];
 
 const reH2 = /^##\s\[?(Unreleased)\]?|^##\s\[((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+(?:[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?)\]\s*\W\s*(Unreleased|(?:\d\d?\d?\d?[-/.]\d\d?[-/.]\d\d?\d?\d))( \[YANKED\])?$/;
@@ -142,94 +165,25 @@ const validateChangelog = (text, core) => {
   return { isUnreleased: isUnreleased(latest.unreleased, latest.date), version: latest.value, date: latest.date, skeleton };
 };
 
-const validateRelease = (changelog, core) => {
-  const folder = changelog.replace('CHANGELOG.md', '');
-  const { isUnreleased: unreleased, version, date, skeleton } = validateChangelog(fs.readFileSync(changelog, 'utf-8'), core);
-  if (unreleased) throw new Error(`A release branch can't have "Unreleased" version for changelog: ${changelog}`);
-  if (!version || version === 'Unreleased') throw new Error(`A release branch should have a version for changelog ${changelog}`);
-  if (!date) throw new Error(`A release branch should have a date for changelog: ${changelog}`);
-  const { version: packageVersion } = JSON.parse(fs.readFileSync(`${folder}package.json`, 'utf-8'));
-  if (packageVersion !== version) {
-    throw new Error(`The package version "${packageVersion}" does not match the newest version "${version}" of changelog: ${changelog}`);
-  }
-  if (fs.existsSync(`${folder}package-lock.json`)) {
-    const { version: lockVersion } = JSON.parse(fs.readFileSync(`${folder}package-lock.json`, 'utf-8'));
-    if (lockVersion !== version) {
-      throw new Error(`The package-lock version "${packageVersion}" does not match the newest version "${version}" of changelog: ${changelog}`);
-    }
-  }
-  const text = skeleton.versionText[version].map((v) => v.value).join();
-  const previousVersion = skeleton.versions[1];
-  if (text.includes('breaking change') && previousVersion.value.split('.')[0] === version.split('.')[0]) {
-    throw new Error(`This release includes breaking changes, major version should be increased for changelog: ${changelog}`);
-  }
-};
-
-const getFileContent = async (github, owner, repo, path, ref) => {
-  try {
-    const { data } = await github.rest.repos.getContent({ owner, repo, path, ref });
-    return data.content && Buffer.from(data.content, 'base64').toString();
-  } catch (error) {
-    console.log(error instanceof Error ? error.message : 'Unknown error');
-    return null;
-  }
-};
-
 module.exports = async ({ github, context, core }) => {
   const pr = context.payload.pull_request;
   const { owner, repo } = context.repo;
-  const labels = pr.labels.map((label) => label.name);
-  const branch = pr.head.ref;
-  const base = pr.base.ref;
 
   try {
-    if (labels.includes(SKIP_LABEL)) {
+    if (pr.labels.some((label) => label.name === SKIP_LABEL)) {
       core.info(`Ignore the action due to label ${SKIP_LABEL}`);
       return;
     }
 
-    const [branchName, project] = branch.split('/');
-    const isReleaseBranch = RELEASE_BRANCHES.some((b) => branchName.startsWith(b));
-
-    let modifiedFiles = (await github.paginate(github.rest.pulls.listFiles, {
+    const modifiedFiles = (await github.paginate(github.rest.pulls.listFiles, {
       owner, repo, pull_number: pr.number, per_page: 100,
     })).map((file) => file.filename);
 
-    if (isReleaseBranch && project) {
-      modifiedFiles = modifiedFiles.filter((f) => f.startsWith(`projects/${project}/`) || f.startsWith(`packages/${project}/`));
-    }
-
-    if (((isReleaseBranch && project) || !isReleaseBranch) && !modifiedFiles.includes('CHANGELOG.md')) {
+    if (!modifiedFiles.includes('CHANGELOG.md')) {
       throw new Error('Files in "root" have been modified but "CHANGELOG.md" was not modified');
     }
 
     validateChangelog(fs.readFileSync('CHANGELOG.md', 'utf-8'), core);
-
-    if (isReleaseBranch) {
-      const changelogs = modifiedFiles.filter((file) => file.endsWith('CHANGELOG.md'));
-      if (!changelogs.length) {
-        throw new Error('At least one changelog should be modified for a release');
-      }
-      if ((changelogs.length === 1 && !project) || project) {
-        const projectChangelog = project ? changelogs.find((f) => f.includes(`${project}/CHANGELOG.md`)) : changelogs[0];
-        if (!projectChangelog) {
-          throw new Error(`The changelog for project "${project}" must be modified for this release`);
-        }
-        validateRelease(projectChangelog, core);
-      } else {
-        for (const path of changelogs) {
-          const previousText = await getFileContent(github, owner, repo, path, base);
-          const currentText = await getFileContent(github, owner, repo, path, branch);
-          if (previousText && currentText) {
-            const previous = validateChangelog(previousText, core);
-            const current = validateChangelog(currentText, core);
-            if (!previous.isUnreleased && !current.isUnreleased && previous.version !== current.version) {
-              validateRelease(path, core);
-            }
-          }
-        }
-      }
-    }
   } catch (error) {
     core.debug(error.stack);
     core.setFailed(error.message);
