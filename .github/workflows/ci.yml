@@ -97,7 +97,15 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Only a true/false value; the deploy key itself is passed to actions/checkout alone.
+      HAS_SIMULATOR_DEPLOY_KEY: ${{ secrets.SIMULATOR_DEPLOY_KEY != '' }}
     steps:
+      - name: Require the private Simulator deploy key
+        if: env.HAS_SIMULATOR_DEPLOY_KEY != 'true'
+        run: |
+          echo "::error::SIMULATOR_DEPLOY_KEY is required because the Python bindings tests run against the Simulator."
+          exit 1
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Set up Go ${{ env.GO_DEFAULT_VERSION }}
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
@@ -129,6 +137,10 @@ jobs:
           ssh-key: ${{ secrets.SIMULATOR_DEPLOY_KEY }}
           persist-credentials: false
           path: .b2-simulator
+      - name: Verify the Simulator revision
+        run: |
+          test "$(git -C .b2-simulator rev-parse HEAD)" = "$SIMULATOR_REVISION"
+          test -z "$(git -C .b2-simulator status --short)"
       - name: Set up Node.js 22 for the B2 Simulator
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

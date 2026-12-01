@@ -21,6 +21,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -81,24 +82,79 @@ func init() {
 	}
 }
 
-func TestApplyStopsWhenContextDeadlineExpires(t *testing.T) {
-	marker := filepath.Join(t.TempDir(), "started")
-	t.Setenv("GO_WANT_B2_CLIENT_HELPER", "cancel-direct")
-	t.Setenv("B2_TEST_STARTED_FILE", marker)
-	provider := New("test", os.Args[0])()
-	client := Client{Exec: os.Args[0], DataSourcesMap: provider.DataSourcesMap}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	started := time.Now()
-	err := client.Apply(ctx, OpDataSourceRead, &AccountInfoInput{}, nil)
-	if raw, readErr := os.ReadFile(marker); readErr != nil || string(raw) != "started" {
-		t.Fatalf("bindings child did not announce startup: %v", readErr)
+// expiredContext is a context whose Err reports DeadlineExceeded once expire is called. It lets the test
+// fire a deadline expiry at a chosen moment (after the child has started) instead of racing a real timer
+// against process startup.
+type expiredContext struct {
+	context.Context
+	cancel  context.CancelFunc
+	expired atomic.Bool
+}
+
+func (c *expiredContext) expire() {
+	c.expired.Store(true)
+	c.cancel()
+}
+
+func (c *expiredContext) Err() error {
+	if c.expired.Load() {
+		return context.DeadlineExceeded
 	}
-	if elapsed := time.Since(started); elapsed >= 6*time.Second {
-		t.Errorf("Apply took %v; should return well before the child's 30s sleep", elapsed)
-	}
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("Apply error = %v, want context.DeadlineExceeded", err)
+	return c.Context.Err()
+}
+
+// A direct bindings child must be stopped when the context ends. The test waits for the child's startup
+// marker, ends the context, and requires Apply to return within a bound far below the child's 30s
+// self-exit, so a cancellation that does nothing cannot pass by waiting for the child to leave on its own.
+func TestApplyStopsDirectChildOnContextDone(t *testing.T) {
+	const (
+		startBound = 60 * time.Second // hang guard only
+		stopBound  = 5 * time.Second  // must stay well under the helper's 30s self-exit
+	)
+	for _, tc := range []struct {
+		name string
+		want error
+		end  func(*expiredContext)
+	}{
+		{"canceled", context.Canceled, func(c *expiredContext) { c.cancel() }},
+		{"deadline_exceeded", context.DeadlineExceeded, func(c *expiredContext) { c.expire() }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			marker := filepath.Join(t.TempDir(), "started")
+			t.Setenv("GO_WANT_B2_CLIENT_HELPER", "cancel-direct")
+			t.Setenv("B2_TEST_STARTED_FILE", marker)
+			provider := New("test", os.Args[0])()
+			client := Client{Exec: os.Args[0], DataSourcesMap: provider.DataSourcesMap}
+			base, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			ctx := &expiredContext{Context: base, cancel: cancel}
+
+			done := make(chan error, 1)
+			go func() { done <- client.Apply(ctx, OpDataSourceRead, &AccountInfoInput{}, nil) }()
+
+			for deadline := time.After(startBound); ; {
+				if raw, err := os.ReadFile(marker); err == nil && string(raw) == "started" {
+					break
+				}
+				select {
+				case err := <-done:
+					t.Fatalf("Apply returned (err=%v) before the bindings child announced startup", err)
+				case <-deadline:
+					t.Fatalf("bindings child did not announce startup within %v", startBound)
+				case <-time.After(10 * time.Millisecond):
+				}
+			}
+
+			tc.end(ctx)
+			select {
+			case err := <-done:
+				if !errors.Is(err, tc.want) {
+					t.Errorf("Apply error = %v, want %v", err, tc.want)
+				}
+			case <-time.After(stopBound):
+				t.Fatalf("Apply did not return within %v after the context ended; the child's 30s sleep was not interrupted", stopBound)
+			}
+		})
 	}
 }
 
