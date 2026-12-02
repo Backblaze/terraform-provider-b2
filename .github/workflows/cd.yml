@@ -182,15 +182,57 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Read the Changelog
         id: read-changelog
-        uses: mindsers/changelog-reader-action@1faaf50aa09d5793d9a100819973df801febfb31 # v2
-        with:
-          version: ${{ steps.version.outputs.version }}
+        # Same entry text as mindsers/changelog-reader-action v2.4.0; fails on a missing or empty entry.
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v version="$VERSION" -f scripts/release-notes.awk CHANGELOG.md CHANGELOG.md > "$notes"
+          echo "changes_file=$notes" >> "$GITHUB_OUTPUT"
       - name: Import GPG key
         id: import_gpg
-        uses: crazy-max/ghaction-import-gpg@e89d40939c28e39f97cf32126055eeae86ba74ec # v6
-        with:
-          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
-          passphrase: ${{ secrets.PASSPHRASE }}
+        # Same as crazy-max/ghaction-import-gpg v6.3.0: import, preset the passphrase in gpg-agent, output the primary fingerprint.
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          PASSPHRASE: ${{ secrets.PASSPHRASE }}
+        run: |
+          key="$GPG_PRIVATE_KEY"
+          trimmed="${key#"${key%%[![:space:]]*}"}"
+          if [[ "$trimmed" != ---* ]]; then
+            key="$(printf '%s' "$GPG_PRIVATE_KEY" | base64 --decode --ignore-garbage)" \
+              || { echo "::error::GPG_PRIVATE_KEY is neither an armored key nor valid base64."; exit 1; }
+          fi
+          listing="$(printf '%s\n' "$key" | gpg --batch --with-colons --import-options show-only --import 2>/dev/null)" \
+            || { echo "::error::gpg could not read GPG_PRIVATE_KEY."; exit 1; }
+          fingerprint="$(awk -F: '$1 == "sec" { s = 1 } s && !f && $1 == "fpr" { print $10; f = 1 }' <<<"$listing")"
+          if [ -z "$fingerprint" ]; then
+            echo "::error::GPG_PRIVATE_KEY does not hold a secret key."
+            exit 1
+          fi
+          # Written before the import so the cleanup step also runs after a partial import.
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$key" | gpg --batch --yes --import
+          if [ -n "$PASSPHRASE" ]; then
+            gpg_home="${GNUPGHOME:-$HOME/.gnupg}"
+            mkdir -p "$gpg_home"
+            printf 'default-cache-ttl 21600\nmax-cache-ttl 31536000\nallow-preset-passphrase' > "$gpg_home/gpg-agent.conf"
+            gpg-connect-agent RELOADAGENT /bye >/dev/null
+            hex="$(printf '%s' "$PASSPHRASE" | od -An -v -tx1 | tr -d ' \n' | tr 'a-f' 'A-F')"
+            keygrips="$(gpg --batch --with-colons --with-keygrip --list-secret-keys "$fingerprint" | awk -F: '$1 == "grp" { print $10 }')" \
+              || { echo "::error::Could not list the secret keys for $fingerprint."; exit 1; }
+            if [ -z "$keygrips" ]; then
+              echo "::error::No keygrips found for $fingerprint."
+              exit 1
+            fi
+            for keygrip in $keygrips; do
+              # Sent on stdin so the passphrase is never in a process argument list.
+              reply="$(printf 'PRESET_PASSPHRASE %s -1 %s\n' "$keygrip" "$hex" | gpg-connect-agent)"
+              if grep -q '^ERR' <<<"$reply"; then
+                echo "::error::Could not preset the passphrase for keygrip $keygrip."
+                exit 1
+              fi
+            done
+          fi
       - name: Create GitHub release
         uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
         with:
@@ -199,9 +241,18 @@ jobs:
         env:
           GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}
       - name: Update GitHub release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          name: v${{ steps.version.outputs.version }}
-          body: ${{ steps.read-changelog.outputs.changes }}
-          draft: false
-          prerelease: false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          NAME: v${{ steps.version.outputs.version }}
+          NOTES_FILE: ${{ steps.read-changelog.outputs.changes_file }}
+        run: |
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$NAME" --draft=false --prerelease=false --notes-file "$NOTES_FILE"
+      - name: Remove GPG key
+        if: always() && steps.import_gpg.outputs.fingerprint != ''
+        env:
+          FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}
+        run: |
+          gpg --batch --yes --delete-secret-keys "$FINGERPRINT" || echo "::warning::Could not delete the secret key."
+          gpg --batch --yes --delete-keys "$FINGERPRINT" || echo "::warning::Could not delete the public key."
+          gpg-connect-agent KILLAGENT /bye || echo "::warning::Could not stop gpg-agent."

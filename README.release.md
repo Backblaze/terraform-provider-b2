@@ -25,5 +25,8 @@
   - `git tag vx.x.x`
   - `git push origin vx.x.x`
 - Wait for CD workflow to complete successfully.
-  - Verify that the GitHub release is created
+  - Verify that the GitHub release is created, with:
+    - the title `vx.x.x`;
+    - the `CHANGELOG.md` entry for that version as its body (`gh release view vx.x.x --json body --jq .body`);
+    - the assets `terraform-provider-b2_x.x.x_SHA256SUMS` and `terraform-provider-b2_x.x.x_SHA256SUMS.sig`, and a signature that verifies with the release signing key: `gh release download vx.x.x --pattern '*_SHA256SUMS*'`, then `gpg --verify terraform-provider-b2_x.x.x_SHA256SUMS.sig terraform-provider-b2_x.x.x_SHA256SUMS`.
   - Verify that the release has been uploaded to the Terraform Registry
