@@ -1,3 +1,0 @@
-kind: Infrastructure
-body: Run the Python bindings tests and the default-retention round-trip acceptance test against a local b2-simulator (backblaze-labs/b2-simulator, `B2_SIMULATOR_DIR`) instead of b2sdk's in-process `RawSimulator`; the retention test's cleanup advances the simulator's virtual clock instead of editing stored retention.
-time: 2026-11-30T07:34:57.589101-05:00
