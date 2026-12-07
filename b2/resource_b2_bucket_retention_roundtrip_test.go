@@ -93,7 +93,7 @@ func TestAccResourceB2BucketDefaultRetentionNoneRoundTrip(t *testing.T) {
 	// against a b2-simulator it starts from B2_SIMULATOR_DIR (v0.6.0 or later), whose
 	// virtual clock lets cleanup delete files under compliance retention.
 	if os.Getenv("B2_SIMULATOR_DIR") == "" {
-		t.Fatal("B2_SIMULATOR_DIR must point to a checkout of backblaze-labs/b2-simulator")
+		t.Skip("acceptance test requires a b2-simulator checkout (B2_SIMULATOR_DIR) for its virtual clock; skipping when one is not provided (as in the live-B2 run)")
 	}
 	script, err := filepath.Abs("testdata/retention_simulator.py")
 	if err != nil {

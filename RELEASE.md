@@ -82,7 +82,7 @@ delete the tag.
    git switch master && git pull --ff-only
    sha=$(gh pr view <release-pr-number> --json mergeCommit --jq .mergeCommit.oid)
    git log -1 --oneline "$sha"   # must be the "Version X.Y.Z" commit
-   git tag vX.Y.Z "$sha"
+   git tag -a vX.Y.Z -m "vX.Y.Z" "$sha"
    git push origin vX.Y.Z
    ```
 
@@ -91,6 +91,10 @@ delete the tag.
    and wait for it to pass. Otherwise push the tag first, run `gh workflow run live-b2.yml --ref vX.Y.Z`,
    then re-run the failed CD jobs. Live runs share one B2 account and queue one at a time; GitHub keeps only
    the newest waiting run, so do not dispatch another while the release run is waiting.
+
+   CD also checks that the tag is annotated, that the tagged commit is on `master` and that `CHANGELOG.md`
+   has notes for the version, rehearses the packaging, then waits for a maintainer to approve the
+   `release` environment before signing and publishing.
 
 8. Wait for the CD workflow to finish, then check:
    - the [GitHub release](https://github.com/Backblaze/terraform-provider-b2/releases) exists with the

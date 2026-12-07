@@ -1,0 +1,3 @@
+kind: Infrastructure
+body: Let release-candidate tags (`vX.Y.Z-rc.N`) pass the release tag check without a changelog section, and document annotated tags and the `release` environment approval in `RELEASE.md`.
+time: 2026-12-07T14:06:56.663979-05:00
