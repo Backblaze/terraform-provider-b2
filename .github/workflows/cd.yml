@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 defaults:
   run:
     shell: bash
@@ -16,6 +20,40 @@ env:
   GO_DEFAULT_VERSION: '1.26.11'
 
 jobs:
+  verify-tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release tag and changelog
+        run: |
+          if ! git fetch --tags origin master:refs/remotes/origin/master; then
+            echo "::error::Could not fetch release tags and origin/master."
+            exit 1
+          fi
+          if [[ "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME" 2>/dev/null)" != tag ]]; then
+            echo "::error::A release requires an annotated tag."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::The tagged commit must be an ancestor of origin/master."
+            exit 1
+          fi
+          if ! awk -v heading="## [${GITHUB_REF_NAME#v}]" '
+            $0 == heading || index($0, heading " ") == 1 { in_section = 1; next }
+            in_section && /^##[[:space:]]/ { exit }
+            in_section && !/^[[:space:]]*($|#)/ { has_notes = 1; exit }
+            END { exit !has_notes }
+          ' CHANGELOG.md; then
+            echo "::error::CHANGELOG.md must contain a release section with notes for the tag version."
+            exit 1
+          fi
+
   ci:
     uses: ./.github/workflows/ci.yml
     permissions:
@@ -69,6 +107,8 @@ jobs:
       version: ${{ steps.build.outputs.version }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - name: Start a Docker container (linux-arm64)
         if: matrix.conf.os == 'linux' && matrix.conf.arch == 'arm64'
         run: |
@@ -141,7 +181,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
   build-and-deploy:
-    needs: [build-pybindings, live-b2-gate]
+    needs: [verify-tag, build-pybindings, live-b2-gate]
+    environment: release
     permissions:
       contents: write
     env:
@@ -153,6 +194,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Set up Go ${{ env.GO_DEFAULT_VERSION }}
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
@@ -173,6 +215,11 @@ jobs:
           mv artifacts/py-terraform-provider-b2-darwin-amd64/py-terraform-provider-b2 py-terraform-provider-b2-darwin-amd64
           mv artifacts/py-terraform-provider-b2-darwin-arm64/py-terraform-provider-b2 py-terraform-provider-b2-darwin-arm64
           mv artifacts/py-terraform-provider-b2-windows-amd64/py-terraform-provider-b2 py-terraform-provider-b2-windows-amd64
+      - name: Rehearse release packaging
+        uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
+        with:
+          version: '~> v2'
+          args: release --snapshot --clean --skip=publish,sign -p 1
       - name: Set release version output
         id: version
         run: |
