@@ -17,6 +17,9 @@ an explicit version to `changie batch` to override it. `v1.0.0` is always a deli
 A security or bug-fix patch never ships bundled with a breaking change. If both are ready, cut the patch release
 first and alone; the breaking change follows in its own release.
 
+When retiring a resource or attribute, set its schema `Deprecated` field to explain the replacement or next
+step. Terraform shows this forward-looking notice during planning.
+
 ## Security and quality gate
 
 A release is held while any solvable security or quality finding is open on the
