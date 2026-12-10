@@ -33,6 +33,7 @@ contributors; `CLAUDE.md` points here. Keep it under about 150 lines and link ou
   [internal reference guard](contributing/internal-reference-guard.md).
 - Changelog: edit the `[Unreleased]` section of `CHANGELOG.md` by hand (see Conventions).
 - Releases: see [README.release.md](README.release.md).
+- Ship a security or bug-fix patch alone before any separate release containing a breaking change.
 
 ## Architecture
 

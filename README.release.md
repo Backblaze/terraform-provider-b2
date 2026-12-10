@@ -1,5 +1,7 @@
 # Release Process
 
+A security or bug-fix patch never ships bundled with a breaking change. If both are ready, cut the patch release first and alone; the breaking change follows in its own release.
+
 - Install dependencies:
   - `make deps`
 - Update the release history in `CHANGELOG.md`:
