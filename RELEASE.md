@@ -14,6 +14,9 @@ replacement of existing resources bumps the minor version. changie picks the bum
 (`Added`, `Changed`, `Deprecated`, `Removed` → minor; `Fixed`, `Security`, `Infrastructure` → patch); pass
 an explicit version to `changie batch` to override it. `v1.0.0` is always a deliberate `changie batch v1.0.0`.
 
+A security or bug-fix patch never ships bundled with a breaking change. If both are ready, cut the patch release
+first and alone; the breaking change follows in its own release.
+
 ## Security and quality gate
 
 A release is held while any solvable security or quality finding is open on the

@@ -30,6 +30,7 @@ contributors; `CLAUDE.md` points here. Keep it under about 150 lines and link ou
 - Changelog entry: `make changelog-new` (changie). See [CONTRIBUTING.md](CONTRIBUTING.md#changelog-entries).
 - Release gate: `make release-check`. See [RELEASE.md](RELEASE.md#security-and-quality-gate).
 - Review metrics: `make review-metrics` (approvals, rounds, wait time, reverts, how findings were answered).
+- Ship a security or bug-fix patch alone before any separate release containing a breaking change.
 
 ## Architecture
 

@@ -1,5 +1,7 @@
 # Security Policy
 
+Per the release process, a security fix ships as its own release and is never combined with a breaking change — see [RELEASE.md](RELEASE.md#versioning).
+
 ## Supported versions
 
 Please check the latest released version when reporting a security issue. Maintainers will assess reports
