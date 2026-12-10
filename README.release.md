@@ -4,6 +4,7 @@ A security or bug-fix patch never ships bundled with a breaking change. If both 
 
 - Install dependencies:
   - `make deps`
+- When retiring a resource or attribute, set its schema `Deprecated` field to explain the replacement or next step. Terraform shows this forward-looking notice during planning.
 - Update the release history in `CHANGELOG.md`:
   - Change "Unreleased" to the current release version and date.
   - Create empty "Unreleased" section.
