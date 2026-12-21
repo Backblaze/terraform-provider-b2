@@ -266,7 +266,7 @@ class Bucket(Command):
 
     def resource_read(self, *, bucket_id, **kwargs):
         try:
-            bucket = self.api.get_bucket_by_id(bucket_id)
+            bucket = self._bucket_from_service(bucket_id)
         except BucketIdNotFound:
             return None  # no bucket has been found
         return self._postprocess(bucket, config_cors_rules=kwargs.get('cors_rules'))
@@ -295,7 +295,7 @@ class Bucket(Command):
         )
         params.pop('is_file_lock_enabled', None)  # this can only be set during bucket creation
         self.api.session.update_bucket(**params)
-        bucket = self.api.get_bucket_by_id(bucket_id)
+        bucket = self._bucket_from_service(bucket_id)
         return self._postprocess(bucket, config_cors_rules=cors_rules)
 
     def resource_delete(self, *, bucket_id, **kwargs):
@@ -310,6 +310,18 @@ class Bucket(Command):
                 pass
             else:
                 raise
+
+    def _bucket_from_service(self, bucket_id):
+        """Return the bucket described by b2_list_buckets.
+
+        authorize_account caches a bucket-restricted key as id and name only.
+        get_bucket_by_id returns that entry and skips the service, so file
+        lock, encryption, lifecycle rules and revision come back as defaults.
+        """
+        found = self.api.list_buckets(bucket_id=bucket_id, use_cache=False)
+        if not found:
+            raise BucketIdNotFound(bucket_id)
+        return found[0]
 
     def _preprocess(self, **kwargs):
         cors_rules = kwargs.pop('cors_rules', None)

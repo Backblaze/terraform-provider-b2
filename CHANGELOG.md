@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+* `b2_bucket` refresh and the read after update now load the bucket from the service when the application key is restricted to that bucket. File lock, default encryption, lifecycle rules and revision are no longer replaced by cache defaults, so a plan does not destroy and recreate a locked bucket.
+
 ## [0.15.0] - 2026-11-30
 
 ### Changed
