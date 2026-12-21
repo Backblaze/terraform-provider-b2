@@ -135,5 +135,11 @@ for leaf in "$HERE"/conformance/*; do
 done
 [ "$fe_bad" = 0 ] && ok "conformance: first_error returns the exception line, not the resource address, in every leaf"
 
+if python3 "$HERE/selftest_cases/retry_after.py"; then
+  ok "resilience: Retry-After timing evidence"
+else
+  bad "resilience: Retry-After timing evidence"
+fi
+
 printf 'terraform-provider-b2 .sdkharness selftest: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]

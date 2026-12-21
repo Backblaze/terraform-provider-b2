@@ -136,6 +136,8 @@ class Stamps:
 
     def __init__(self) -> None:
         self.seen = {}
+        self.failed_polls = 0
+        self.last_poll_error = None
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -144,8 +146,9 @@ class Stamps:
             try:
                 for e in control("GET", "/journal")["entries"]:
                     self.seen.setdefault(e["seq"], time.monotonic())
-            except Exception:  # noqa: BLE001 -- a missed poll only widens the error
-                pass
+            except Exception as error:  # noqa: BLE001 -- retain only the error class
+                self.failed_polls += 1
+                self.last_poll_error = type(error).__name__
             self._stop.wait(self.POLL_S)
 
     def __enter__(self):
@@ -157,6 +160,11 @@ class Stamps:
         self._thread.join(timeout=5)
 
     def gap(self, first, second) -> float:
+        for entry in (first, second):
+            seq = entry["seq"]
+            if seq not in self.seen:
+                raise Failure("timing evidence", f"missing seq {seq}; {self.failed_polls} failed polls; "
+                                                  f"last poll error: {self.last_poll_error or 'none'}")
         return self.seen[second["seq"]] - self.seen[first["seq"]]
 
 
