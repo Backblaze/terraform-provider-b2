@@ -101,7 +101,12 @@ func TestExtractedBindingsEqualFixture(t *testing.T) {
 	}
 
 	tmp := t.TempDir() // the nested process extracts here, away from the real temp dir
-	cmd := exec.Command("go", "test", "-race", "-count=1", "-run", "^TestExtractedBindingsEqualFixture$", "./b2")
+	args := []string{"test", "-count=1", "-run", "^TestExtractedBindingsEqualFixture$"}
+	// Go does not support the race detector on FreeBSD arm64.
+	if runtime.GOOS != "freebsd" || runtime.GOARCH != "arm64" {
+		args = append(args, "-race")
+	}
+	cmd := exec.Command("go", append(args, "./b2")...)
 	cmd.Dir = scratch
 	cmd.Env = append(os.Environ(), "TMPDIR="+tmp, "TMP="+tmp, "TEMP="+tmp, "GOWORK=off")
 	out, err := cmd.CombinedOutput()

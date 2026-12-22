@@ -7,11 +7,16 @@ STATICX?=1
 
 default: build
 
-.PHONY: deps format lint testacc clean build
+.PHONY: _bootstrap-pip deps build-deps format lint testacc clean build
 
-deps:
+_bootstrap-pip:
 	@python -m pip install --upgrade -r requirements-bootstrap.txt
+
+deps: _bootstrap-pip
 	@python -m pip install -r requirements-dev.txt
+
+build-deps: _bootstrap-pip
+	@python -m pip install -r requirements-build.txt
 
 format:
 	@ruff format ${DIR}

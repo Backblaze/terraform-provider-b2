@@ -89,6 +89,12 @@ jobs:
           fi
           echo "Found $runs successful live B2 run(s) on $RELEASE_SHA."
 
+  build-freebsd:
+    needs: [ci]
+    uses: ./.github/workflows/build-freebsd.yml
+    with:
+      upload-bindings: true
+
   build-pybindings:
     needs: [ci]
     runs-on: ${{ matrix.conf.runner }}
@@ -181,7 +187,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
   build-and-deploy:
-    needs: [verify-tag, build-pybindings, live-b2-gate]
+    needs: [verify-tag, build-pybindings, build-freebsd, live-b2-gate]
     environment: release
     permissions:
       contents: write
@@ -215,6 +221,8 @@ jobs:
           mv artifacts/py-terraform-provider-b2-darwin-amd64/py-terraform-provider-b2 py-terraform-provider-b2-darwin-amd64
           mv artifacts/py-terraform-provider-b2-darwin-arm64/py-terraform-provider-b2 py-terraform-provider-b2-darwin-arm64
           mv artifacts/py-terraform-provider-b2-windows-amd64/py-terraform-provider-b2 py-terraform-provider-b2-windows-amd64
+          mv artifacts/py-terraform-provider-b2-freebsd-amd64/py-terraform-provider-b2 py-terraform-provider-b2-freebsd-amd64
+          mv artifacts/py-terraform-provider-b2-freebsd-arm64/py-terraform-provider-b2 py-terraform-provider-b2-freebsd-arm64
       - name: Rehearse release packaging
         uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
         with:
