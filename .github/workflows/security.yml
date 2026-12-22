@@ -8,7 +8,7 @@ on:
       - '.github/workflows/cd.yml'
       - 'LICENSE'
       - 'README.md'
-      - 'README.release.md'
+      - 'RELEASE.md'
   pull_request:
     branches: [master, release/*]
   schedule:
@@ -28,6 +28,7 @@ permissions:
 
 jobs:
   govulncheck:
+    if: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

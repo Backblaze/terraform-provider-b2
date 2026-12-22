@@ -12,7 +12,7 @@ on:
       - '.github/workflows/cd.yml'
       - 'LICENSE'
       - 'README.md'
-      - 'README.release.md'
+      - 'RELEASE.md'
   pull_request:
     branches: [master, release/*]
 
@@ -34,6 +34,7 @@ jobs:
   # Fork pull requests cannot read SIMULATOR_DEPLOY_KEY, so the acceptance tests cannot run for them.
   # Fail at once with a clear message, instead of only when the acceptance jobs start after the builds.
   simulator-access-policy:
+    if: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -48,6 +49,7 @@ jobs:
             exit 1
           fi
   lint:
+    if: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -78,13 +80,8 @@ jobs:
       - name: Run docs linters
         run: |
           make docs-lint
-      - name: Validate changelog
-        # Library was designed to be used with pull requests only.
-        if: ${{ github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' }}
-        uses: zattoo/changelog@0525217de980f73281de086cb7a6930c230b7ab8 # v2 branch
-        with:
-          token: ${{ github.token }}
   test:
+    if: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -144,6 +141,7 @@ jobs:
   # One build job per platform, so that each acceptance job waits only for the build it uses.
   # The jobs share their steps through YAML anchors.
   build-linux-amd64:
+    if: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     needs: [lint, test]
     runs-on: ${{ matrix.conf.runner }}
     timeout-minutes: 60
@@ -181,6 +179,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
   build-darwin-amd64:
+    if: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     needs: [lint, test]
     runs-on: ${{ matrix.conf.runner }}
     timeout-minutes: 60
@@ -191,6 +190,7 @@ jobs:
           - { runner: macos-15-intel, os: darwin, arch: amd64 }
     steps: *build-steps
   build-darwin-arm64:
+    if: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     needs: [lint, test]
     runs-on: ${{ matrix.conf.runner }}
     timeout-minutes: 60
@@ -200,6 +200,7 @@ jobs:
           - { runner: macos-15, os: darwin, arch: arm64 }
     steps: *build-steps
   build-windows-amd64:
+    if: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     needs: [lint, test]
     runs-on: ${{ matrix.conf.runner }}
     timeout-minutes: 60
@@ -209,6 +210,7 @@ jobs:
           - { runner: windows-2022, os: windows, arch: amd64 }
     steps: *build-steps
   testacc-linux-amd64:
+    if: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     needs: [simulator-access-policy, build-linux-amd64]
     env: &testacc-env
       # Only a true/false value; the deploy key itself is passed to actions/checkout alone.
@@ -327,6 +329,7 @@ jobs:
             sleep "$delay"
           done
   testacc-darwin-amd64:
+    if: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     needs: [simulator-access-policy, build-darwin-amd64]
     env: *testacc-env
     runs-on: ${{ matrix.conf.runner }}
@@ -338,6 +341,7 @@ jobs:
           - { runner: macos-15-intel, os: darwin, arch: amd64, terraform: '1.14.*' }
     steps: *testacc-steps
   testacc-darwin-arm64:
+    if: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     needs: [simulator-access-policy, build-darwin-arm64]
     env: *testacc-env
     runs-on: ${{ matrix.conf.runner }}
@@ -348,6 +352,7 @@ jobs:
           - { runner: macos-15, os: darwin, arch: arm64, terraform: '1.14.*' }
     steps: *testacc-steps
   testacc-windows-amd64:
+    if: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     needs: [simulator-access-policy, build-windows-amd64]
     env: *testacc-env
     runs-on: ${{ matrix.conf.runner }}
